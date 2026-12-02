@@ -1,11 +1,16 @@
-use std::{collections::HashMap, fs, iter::{Cloned, Cycle}};
+use std::fs;
+
+use itertools::Itertools;
 
 fn part_one(input: &str) -> Option<u32> {
     Some(run_program(input))
 }
 
 fn part_two(input: &str) -> Option<u32> {
-    None
+    let program : String = input.chars()
+        .sorted_by(|a,b| Ord::cmp(&distance('r', *b), &distance('r',*a)))
+        .collect();
+    Some(run_program(&program))
 }
 
 fn run_program(program: &str) -> u32 {
@@ -55,5 +60,14 @@ mod tests {
     #[case("vvvvvv", 35)]
     fn part_one_test(#[case] input: &str, #[case]output: u32) {
         assert_eq!(Some(output), part_one(input));
+    }
+
+    #[rstest]
+    #[case("rybryb", 32)]
+    #[case("vrvbvg", 33)]
+    #[case("groovyyoyo", 55)]
+    #[case("roygbvroygbvroygbv", 103)]
+    fn part_two_test(#[case] input: &str, #[case]output: u32) {
+        assert_eq!(Some(output), part_two(&input));
     }
 }
