@@ -127,6 +127,22 @@ impl Grid<char> {
         }
         None
     }
+
+    pub fn find_all(&self, arg: char) -> Vec<Coordinate> {
+        let mut result = vec![];
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let coordinate = Coordinate {
+                    y: y as i32,
+                    x: x as i32,
+                };
+                if *self.get(&coordinate).unwrap() == arg {
+                    result.push(coordinate);
+                }
+            }
+        }
+        result
+    }
 }
 
 impl<T> Grid<T>
