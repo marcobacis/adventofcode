@@ -1,62 +1,35 @@
-use std::{collections::VecDeque, fs};
+use std::{collections::{HashSet}, fs};
 
-fn matches(goal: &Vec<char>, input: &Vec<char>) -> bool {
-    if goal.len() != input.len() {
-        return false;
-    }
 
-    for i in 0..input.len() {
-        if goal[i] == '?' {
-            continue;
-        }
-        if goal[i] != input[i] {
-            return false;
+fn exists(input: &str, n: usize) -> bool {
+    let mut classes: Vec<HashSet<char>> = Vec::with_capacity(n);
+    classes.resize(n, HashSet::new());
+
+    for (i, c) in input.chars().enumerate() {
+        if c != '?' {
+            classes[i % n].insert(c);
         }
     }
 
-    return true;
+    classes.iter().all(|c| c.len() <= 1)
 }
 
-fn find_instructions(input: &str) -> String {
-    let input: Vec<char>  = input.chars().collect();
-    let letters = vec!['r','o','y','g','b','v'];
-
-    // BFS search
-
-    let mut queue:  VecDeque<Vec<char>> = if input[0] == '?' { letters.iter().map(|l| vec![*l]).collect() } else { VecDeque::from(vec![vec![input[0]]]) };
-
-    while !queue.is_empty() {
-
-        let curr = queue.pop_back().unwrap();
-
-        if curr.len() > input.len() {
-            continue;
-        }
-
-        let attempt = curr.iter().cycle().take(input.len()).cloned().collect();
-
-        let result = matches(&input, &attempt);
-        if result {
-            return curr.into_iter().collect();
-        }
-
-        let tries = if input[curr.len()] == '?' { &letters } else { &vec![input[curr.len()]]};
-        for letter in tries {
-            let mut new = curr.clone();
-            new.push(*letter);
-            queue.push_front(new);
+fn min_period(input: &str) -> usize {
+    for n in 1..input.len() {
+        if exists(input, n) {
+            return n
         }
     }
-
-    input.iter().collect()
+    input.len()
 }
 
 fn part_one(input: &str) -> Option<u32> {
-    Some(input.lines().map(|l| find_instructions(l).len()).sum::<usize>() as u32)
+    Some(input.lines().map(|l| min_period(l)).sum::<usize>() as u32)
 }
 
 fn part_two(input: &str) -> Option<u32> {
-    None
+    let input = input.lines().map(|l| l.chars()).flatten().collect::<String>();
+    part_one(&input)
 }
 
 
@@ -80,19 +53,19 @@ mod tests {
     #[case("??b?????", 1)]
     #[case("???", 1)]
     fn part_one_instruction(#[case] input: &str, #[case] output: usize) {
-        assert_eq!(output, find_instructions(&input).len());
+        assert_eq!(output, part_one(input).unwrap() as usize);
     }
 
     #[test]
     fn part_one_test() {
-        let input = fs::read_to_string("examples/04.txt").unwrap();
+        let input = fs::read_to_string("examples/04_01.txt").unwrap();
         assert_eq!(Some(16), part_one(&input));
     }
 
     #[test]
     fn part_two_test() {
-        let input = fs::read_to_string("examples/04.txt").unwrap();
-        assert_eq!(None, part_two(&input));
+        let input = fs::read_to_string("examples/04_02.txt").unwrap();
+        assert_eq!(Some(16), part_two(&input));
     }
 
 }
