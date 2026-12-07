@@ -9,6 +9,6 @@ cached = "0.56.0"
 itertools = "0.14.0"
 microlp = "0.2.11"
 nalgebra = "0.35.0"
-regex = "1.11.1"
+regex = "1.13.2"
 reqwest = { version = "0.12.24", features = ["blocking", "cookies"] }
 rstest = "0.29.1"
