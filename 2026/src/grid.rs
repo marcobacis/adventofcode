@@ -53,6 +53,25 @@ impl<T> Grid<T> {
             && coordinate.x >= 0
             && coordinate.x < self.width as i32
     }
+
+    pub fn first(&self, cond: impl Fn(&T) -> bool) -> Option<Coordinate> {
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let coordinate = Coordinate {
+                    y: y as i32,
+                    x: x as i32,
+                };
+                if cond(self.get(&coordinate).unwrap()) {
+                    return Some(coordinate);
+                }
+            }
+        }
+        None
+    }
+
+    pub fn values(&self) -> impl Iterator<Item=&T> {
+        self.grid.iter()
+    }
 }
 
 impl<T> Grid<T>

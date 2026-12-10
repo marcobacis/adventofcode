@@ -5,6 +5,44 @@ use advent_of_code::{
     grid::Grid,
 };
 
+fn part_one(input: &str) -> Option<u64> {
+    let mut grid = Board::new(input);
+
+    grid.deduce_loop();
+
+    Some(grid.cost())
+}
+
+fn part_two(input: &str) -> Option<u64> {
+    let mut grid = Board::new(input);
+    grid.deduce_loop();
+
+    let total = grid.total_cells();
+
+    let mut stack = vec![grid];
+
+    while !stack.is_empty() {
+        let curr = stack.pop().unwrap();
+
+        if curr.is_single_loop() {
+            return Some(curr.cost());
+        }
+
+        if let Some(void) = curr.candidate() {
+            let candidates = curr.deduce(&void);
+            for candidate in candidates {
+                let mut next = curr.clone();
+                next.set(&void, candidate);
+                if next.deduce_loop() && !next.has_small_cycle(total) {
+                    stack.push(next);
+                }
+            }
+        };
+    }
+
+    None
+}
+
 fn base_print_cost(c: &char) -> u64 {
     match c {
         '|' => 2,
@@ -17,27 +55,111 @@ fn base_print_cost(c: &char) -> u64 {
     }
 }
 
-fn cost(grid: &Grid<char>) -> u64 {
-    let mut cost = 0;
-    for y in 0..grid.height {
-        for x in 0..grid.width {
-            let base = base_print_cost(grid.get(&Coordinate::new(y as i32, x as i32)).unwrap());
-            let factor = 1 + (y + x * 1000) as u64;
-            cost += base * factor;
+fn openings(ch: char) -> Option<[Coordinate; 2]> {
+    Some(match ch {
+        '|' => [NORTH, SOUTH],
+        '-' => [EAST, WEST],
+        'F' => [EAST, SOUTH],
+        '7' => [SOUTH, WEST],
+        'L' => [NORTH, EAST],
+        'J' => [NORTH, WEST],
+        _ => return None,
+    })
+}
+
+#[derive(Clone)]
+struct Board {
+    grid: Grid<char>,
+}
+
+impl Board {
+    fn new(input: &str) -> Self {
+        Self {
+            grid: Grid::new_chars(input),
         }
     }
-    cost
-}
 
-trait PCB {
-    fn deduce(&self, c: &Coordinate) -> Vec<char>;
-    fn is_blocked(&self, c: &Coordinate, dir: &Coordinate) -> bool;
-    fn is_forced(&self, c: &Coordinate, dir: &Coordinate) -> bool;
-}
+    pub fn set(&mut self, coordinate: &Coordinate, value: char) {
+        self.grid.set(coordinate, value)
+    }
 
-impl PCB for Grid<char> {
+    fn cost(&self) -> u64 {
+        let mut cost = 0;
+        for y in 0..self.grid.height {
+            for x in 0..self.grid.width {
+                let base =
+                    base_print_cost(self.grid.get(&Coordinate::new(y as i32, x as i32)).unwrap());
+                let factor = 1 + (y + x * 1000) as u64;
+                cost += base * factor;
+            }
+        }
+        cost
+    }
+
+    fn total_cells(&self) -> usize {
+        self.grid.values().filter(|c| **c != '#').count()
+    }
+
+    fn next(&self, c: &Coordinate, from: &Coordinate) -> Option<Coordinate> {
+        let value = self.grid.get(c).unwrap();
+        let diff = *from - *c;
+
+        let next = match (value, diff) {
+            ('|', NORTH) => Some(*c + SOUTH),
+            ('|', SOUTH) => Some(*c + NORTH),
+            ('-', EAST) => Some(*c + WEST),
+            ('-', WEST) => Some(*c + EAST),
+            ('F', EAST) => Some(*c + SOUTH),
+            ('F', SOUTH) => Some(*c + EAST),
+            ('7', SOUTH) => Some(*c + WEST),
+            ('7', WEST) => Some(*c + SOUTH),
+            ('L', NORTH) => Some(*c + EAST),
+            ('L', EAST) => Some(*c + NORTH),
+            ('J', NORTH) => Some(*c + WEST),
+            ('J', WEST) => Some(*c + NORTH),
+            _ => None,
+        };
+
+        match next {
+            Some(c) => {
+                if self.grid.is_inside(&c) {
+                    Some(c)
+                } else {
+                    None
+                }
+            }
+            None => None,
+        }
+    }
+
+    fn deduce_loop(&mut self) -> bool {
+        loop {
+            let mut deduced = 0;
+
+            for y in 0..self.grid.height {
+                for x in 0..self.grid.width {
+                    let c = Coordinate::new(y as i32, x as i32);
+
+                    let d = self.deduce(&c);
+                    if d.len() == 1 {
+                        self.grid.set(&c, d[0]);
+                        deduced += 1;
+                    }
+
+                    if *self.grid.get(&c).unwrap() == '.' && d.is_empty() {
+                        return false;
+                    }
+                }
+            }
+
+            if deduced == 0 {
+                return true;
+            }
+        }
+    }
+
     fn deduce(&self, c: &Coordinate) -> Vec<char> {
-        let value = self.get(&c).unwrap();
+        let value = self.grid.get(&c).unwrap();
         if *value != '.' {
             return vec![];
         }
@@ -60,7 +182,7 @@ impl PCB for Grid<char> {
             [false, true, false, false] => vec!['|', '7', 'J'],
             [false, false, true, false] => vec!['-', 'L', 'J'],
             [false, false, false, true] => vec!['|', 'L', 'F'],
-            [false, false, false, false] =>vec!['|', '-', 'F', '7', 'L', 'J'],
+            [false, false, false, false] => vec!['|', '-', 'F', '7', 'L', 'J'],
             _ => vec![],
         };
 
@@ -80,7 +202,7 @@ impl PCB for Grid<char> {
             [true, false, false, true] => vec!['J'],
             [true, false, false, false] => vec!['|', 'J', 'L'],
             [false, true, false, false] => vec!['-', 'F', 'L'],
-            [false, false, true, false] => vec!['|','F','7'],
+            [false, false, true, false] => vec!['|', 'F', '7'],
             [false, false, false, true] => vec!['-', '7', 'J'],
             [false, false, false, false] => vec!['|', '-', 'F', '7', 'L', 'J'],
             _ => vec![],
@@ -107,7 +229,7 @@ impl PCB for Grid<char> {
             _ => vec![],
         };
 
-        self.get(&goal).is_none_or(|v| blocking.contains(v))
+        self.grid.get(&goal).is_none_or(|v| blocking.contains(v))
     }
 
     fn is_forced(&self, c: &Coordinate, dir: &Coordinate) -> bool {
@@ -121,38 +243,97 @@ impl PCB for Grid<char> {
             _ => vec![],
         };
 
-        self.get(&goal).is_some_and(|v| allowing.contains(v))
+        self.grid.get(&goal).is_some_and(|v| allowing.contains(v))
     }
-}
 
-fn part_one(input: &str) -> Option<u64> {
-    let mut grid = Grid::new_chars(input);
-
-    loop {
-        let mut deduced = 0;
-
-        for y in 0..grid.height {
-            for x in 0..grid.width {
+    fn candidate(&self) -> Option<Coordinate> {
+        let mut best: Option<(usize, Coordinate)> = None;
+        for y in 0..self.grid.height {
+            for x in 0..self.grid.width {
                 let c = Coordinate::new(y as i32, x as i32);
+                if *self.grid.get(&c).unwrap() != '.' {
+                    continue;
+                }
 
-                let d = grid.deduce(&c);
-                if d.len() == 1 {
-                    grid.set(&c, d[0]);
-                    deduced += 1;
+                let n = self.deduce(&c).len();
+
+                // 0 = contradiction (branch dies at once), 2 = can't do better
+                if n <= 2 {
+                    return Some(c);
+                }
+
+                if best.as_ref().is_none_or(|(bn, _)| n < *bn) {
+                    best = Some((n, c));
                 }
             }
         }
 
-        if deduced == 0 {
-            break;
+        best.map(|(_, c)| c)
+    }
+
+    fn is_single_loop(&self) -> bool {
+        let total = self.grid.values().filter(|c| **c != '#').count();
+        let start = self.grid.first(|c| *c != '#' && *c != '.').unwrap();
+        let mut seen: HashSet<Coordinate> = HashSet::new();
+
+        if let Some(count) = self.find_loop(&start, &mut seen)
+            && count == total
+        {
+            true
+        } else {
+            false
         }
     }
 
-    Some(cost(&grid))
-}
+    fn has_small_cycle(&self, total: usize) -> bool {
+        let mut seen: HashSet<Coordinate> = HashSet::new();
 
-fn part_two(input: &str) -> Option<u64> {
-    None
+        for y in 0..self.grid.height {
+            for x in 0..self.grid.width {
+                let start = Coordinate::new(y as i32, x as i32);
+
+                if let Some(count) = self.find_loop(&start, &mut seen)
+                    && count < total
+                {
+                    return true;
+                }
+            }
+        }
+
+        false
+    }
+
+    fn find_loop(&self, start: &Coordinate, visited: &mut HashSet<Coordinate>) -> Option<usize> {
+        let Some([entry, _]) = openings(*self.grid.get(&start).unwrap()) else {
+            return None;
+        };
+        if !visited.insert(*start) {
+            return None;
+        }
+
+        let mut prev = *start + entry;
+        let mut curr = *start;
+        let mut count = 0;
+
+        while let Some(next) = self.next(&curr, &prev) {
+            count += 1;
+
+            if next == *start {
+                // closed a loop only if start really opens back toward curr
+                if self.next(&start, &curr).is_some() {
+                    return Some(count);
+                }
+                break;
+            }
+            if !visited.insert(next) {
+                break;
+            }
+
+            prev = curr;
+            curr = next;
+        }
+        None
+    }
 }
 
 fn main() {
@@ -175,8 +356,8 @@ mod tests {
         1853455
     )]
     fn print_cost_test(#[case] input: &str, #[case] goal: u64) {
-        let grid = Grid::new_chars(input);
-        assert_eq!(goal, cost(&grid));
+        let grid = Board::new(input);
+        assert_eq!(goal, grid.cost());
     }
 
     #[test]
