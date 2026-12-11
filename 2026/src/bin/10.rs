@@ -8,15 +8,13 @@ use advent_of_code::{
     grid::Grid,
 };
 
-fn path(grid: &Grid<char>, start: &Coordinate, end: &Coordinate) -> Option<u64> {
-    let mut queue = VecDeque::from(vec![(*start, 0)]);
+fn fill_distance(grid: &Grid<char>, distance_matrix: &mut Grid<usize>, from: &Coordinate) {
     let mut visited = HashSet::new();
+    let mut queue = VecDeque::from(vec![(*from, 0)]);
 
     while let Some((curr, distance)) = queue.pop_front() {
+        distance_matrix.set(&curr, distance);
         visited.insert(curr);
-        if curr == *end {
-            return Some(distance);
-        }
 
         for c in curr.around() {
             if let Some(&value) = grid.get(&c)
@@ -27,72 +25,18 @@ fn path(grid: &Grid<char>, start: &Coordinate, end: &Coordinate) -> Option<u64> 
             }
         }
     }
-
-    None
 }
 
 fn part_one_solve(grid: &Grid<char>) -> u64 {
     let robots = grid.find_all('@');
     let shelters = grid.find_all('S');
 
-    let mut distances = Vec::new();
-    for r in &robots {
-        for s in &shelters {
-            if let Some(d) = path(&grid, r, s) {
-                distances.push(d);
-            }
-        }
+    let mut distance = Grid::initialize(grid.height, grid.width, usize::MAX);
+    for s in shelters {
+        fill_distance(grid, &mut distance, &s);
     }
-    distances.iter().sum::<u64>()
-}
 
-fn find_goals(
-    grid: &Grid<char>,
-    robots: &Vec<Coordinate>,
-    shelters: &Vec<Coordinate>,
-) -> Vec<Coordinate> {
-    let mut goal = vec![];
-    for r in robots {
-        let reachable: Vec<_> = shelters
-            .iter()
-            .filter_map(|s| {
-                if let Some(_) = path(&grid, r, s) {
-                    Some(s)
-                } else {
-                    None
-                }
-            })
-            .collect();
-
-        if reachable.len() != 1 {
-            panic!("Malformed puzzle");
-        } else {
-            goal.push(*reachable[0]);
-        }
-    }
-    goal
-}
-
-fn distance_matrix(grid: &Grid<char>, from: &Coordinate) -> Grid<usize> {
-    let mut result = Grid::initialize(grid.height, grid.width, usize::MAX);
-
-    let mut visited = HashSet::new();
-    let mut queue = VecDeque::from(vec![(*from, 0)]);
-
-    while let Some((curr, distance)) = queue.pop_front() {
-        result.set(&curr, distance);
-        visited.insert(curr);
-
-        for c in curr.around() {
-            if let Some(&value) = grid.get(&c)
-                && value != '#'
-                && !visited.contains(&c)
-            {
-                queue.push_back((c, distance + 1));
-            }
-        }
-    }
-    result
+    robots.iter().map(|r| distance.get(r).unwrap()).sum::<usize>() as u64
 }
 
 #[derive(Eq, PartialEq)]
@@ -103,7 +47,7 @@ struct State {
 }
 
 impl State {
-    fn next_states(&self, grid: &Grid<char>, distances: &Vec<Grid<usize>>) -> Vec<State> {
+    fn next_states(&self, grid: &Grid<char>, distances: &Grid<usize>) -> Vec<State> {
         let mut states = vec![];
         for dir in [NORTH, SOUTH, EAST, WEST] {
             let next: Vec<_> = self
@@ -118,8 +62,8 @@ impl State {
                 })
                 .collect();
 
-            let g = *next.iter().enumerate()
-                .map(|(i, c)| distances[i].get(&c).unwrap())
+            let g = *next.iter()
+                .map(|c| distances.get(&c).unwrap())
                 .max().unwrap();
 
             states.push(State {
@@ -146,11 +90,12 @@ impl Ord for State {
 
 fn part_two_solve(grid: &Grid<char>) -> u64 {
     let robots = grid.find_all('@');
-    // Reorder shelters based on reachability by robot
-    let shelters = grid.find_all('S');
-    let shelters = find_goals(grid, &robots, &shelters);
-    let distances: Vec<_> = shelters.iter().map(|s| distance_matrix(grid, s)).collect();
 
+    let mut distances = Grid::initialize(grid.height, grid.width, usize::MAX);
+    for s in grid.find_all('S') {
+        fill_distance(grid, &mut distances, &s);
+    }
+    
     let mut visited = HashSet::new();
     let mut open = BinaryHeap::new();
     open.push(State {
@@ -160,10 +105,9 @@ fn part_two_solve(grid: &Grid<char>) -> u64 {
     });
 
     while let Some(curr) = open.pop() {
-        if curr.robots == shelters {
+        if curr.robots.iter().all(|r| *distances.get(r).unwrap() == 0) {
             return curr.cost;
         }
-
         if visited.contains(&curr.robots) {
             continue;
         }
