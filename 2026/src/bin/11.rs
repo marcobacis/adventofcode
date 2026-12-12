@@ -1,12 +1,15 @@
-use std::{fs, sync::LazyLock};
+use std::{fs, ops::RangeInclusive, sync::LazyLock};
 
 use regex::{Regex, regex};
+
+type Range = RangeInclusive<i64>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cmp {
     Lt,
     Gt,
 }
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Instruction {
@@ -54,6 +57,76 @@ impl Instruction {
             Instruction::DecrementIf(a, Cmp::Gt, b) => if acc > *b { *a - acc } else { acc },
         }
     }
+
+    pub fn undo(&self, after: &Vec<Range>) -> Vec<Range> {
+        let mut result = vec![];
+
+        for range in after {
+        match self {
+            Instruction::Increment(a) => result.push(increment(range, -a)),
+            Instruction::IncrementIf(a, cmp, b) => {
+                push_some(&mut result, intersect(&increment(range, -a), &taken(cmp, *b)));
+                push_some(&mut result, intersect(range, &&not_taken(&cmp, *b)));
+            },
+            Instruction::Decrement(a) => result.push(reflect(range, *a)),
+            Instruction::DecrementIf(a, cmp, b) => {
+                push_some(&mut result, intersect(&&reflect(range, *a), &taken(cmp, *b)));
+                push_some(&mut result, intersect(range, &&not_taken(&cmp, *b)));
+            },
+        }
+    }
+
+        merge(&result)
+    }
+}
+
+
+fn taken(cmp: &Cmp, p: i64) -> Range {
+    match cmp { Cmp::Lt => i64::MIN..=p - 1, Cmp::Gt => p + 1..=i64::MAX }
+}
+fn not_taken(cmp: &Cmp, p: i64) -> Range {
+    match cmp { Cmp::Lt => p..=i64::MAX, Cmp::Gt => i64::MIN..=p }
+}
+
+fn increment(range: &Range, op: i64) -> Range {
+    range.start().saturating_add(op)..=range.end().saturating_add(op)
+}
+
+fn reflect(range: &Range, op:i64) -> Range {
+    op.saturating_sub(*range.end())..=op.saturating_sub(*range.start())
+}
+
+fn push_some<T>(vec: &mut Vec<T>, what: Option<T>) {
+    if let Some(v) = what {
+        vec.push(v);
+    }
+}
+
+fn intersect(a: &Range, b: &Range) -> Option<Range> {
+    let low = a.start().max(b.start());
+    let high = a.end().min(b.end());
+    if low <= high {
+        Some(*low..=*high)
+    } else {
+        None
+    }
+}
+
+fn merge(ranges: &Vec<Range>) -> Vec<Range> {
+    let mut ranges = ranges.clone();
+    ranges.sort_by_key(|r| *r.start());
+
+    let mut result : Vec<Range> = vec![];
+
+    for range in ranges {
+        if let Some(last) = result.last_mut() && last.end().saturating_add(1)  >= *range.start() {
+            let end = last.end().max(range.end());
+            *last = *last.start()..=*end;
+        } else {
+            result.push(range);
+        }
+    }
+    result
 }
 
 fn exec(program: &Vec<Instruction>, param: i64) -> i64 {
@@ -70,7 +143,15 @@ fn part_one(input: &str) -> Option<i64> {
 }
 
 fn part_two(input: &str) -> Option<i64> {
-    None
+    let program : Vec<Instruction> = input.lines().map(|l| l.into()).rev().collect();
+
+    let mut ranges : Vec<Range> = vec![2026..=2026];
+
+    for instruction in program {
+        ranges = instruction.undo(&ranges);
+    }
+    
+    Some(ranges.iter().map(|r| r.end() - r.start() + 1).sum())
 }
 
 
@@ -94,7 +175,7 @@ mod tests {
     #[test]
     fn part_two_test() {
         let input = fs::read_to_string("examples/11.txt").unwrap();
-        assert_eq!(None, part_two(&input));
+        assert_eq!(Some(40), part_two(&input));
     }
 
 }
